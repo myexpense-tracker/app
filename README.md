@@ -1,4 +1,4 @@
-# Receipt Capture
+# expense-tracker
 
 A small web app for phones (iPhone and Android) that collects receipts, photos and mileage for expense reports. It needs no login. Everything stays on the phone until it's exported as a file.
 

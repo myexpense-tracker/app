@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Receipts">
+<meta name="apple-mobile-web-app-title" content="expense-tracker">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>Receipts</title>
+<title>expense-tracker</title>
 <style>
   :root {
     --ink: #1d2733; --muted: #5d6b7a; --line: #d9e0e7; --bg: #f4f6f8; --card: #fff;
@@ -126,7 +126,7 @@
 </head>
 <body>
 <header>
-  <h1>Receipts</h1>
+  <h1>expense-tracker</h1>
   <div class="for" id="forBar" hidden>
     <span>For:</span>
     <select id="forSelect" aria-label="Which expense report"></select>
@@ -146,7 +146,7 @@
 <script>
 'use strict';
 const CFG = window.ER_CONFIG;
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const FORMAT = 'expense-capture', FORMAT_VERSION = 1;
 const COMMON_CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'CHF', 'JOD', 'TRY', 'ALL', 'KZT', 'INR', 'IDR', 'PHP', 'JPY', 'CNY', 'HKD', 'MAD', 'TND', 'AED', 'SAR', 'EGP'];
 
@@ -719,7 +719,7 @@ function buildExport(rep, list) {
   }));
   const counts = countItems(list);
   const payload = {
-    format: FORMAT, version: FORMAT_VERSION, app: 'Receipt Capture ' + APP_VERSION,
+    format: FORMAT, version: FORMAT_VERSION, app: 'expense-tracker ' + APP_VERSION,
     exportedAt, batchId: id, batchCode: code,
     report: { type: rep.type, fund: rep.fund || '', project: rep.project || '', label: reportLabel(rep) },
     counts, expenses, mileage,
@@ -727,7 +727,7 @@ function buildExport(rep, list) {
   const slug = reportLabel(rep).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return {
     batch: { id, code, reportKey: rep.key, itemIds: list.map(i => i.id), counts, createdAt: exportedAt, confirmedAt: null },
-    filename: `receipts_${slug}_${exportedAt.slice(0, 10)}_${code}.json`,
+    filename: `expense-tracker_${slug}_${exportedAt.slice(0, 10)}_${code}.json`,
     text: JSON.stringify(payload),
   };
 }
@@ -886,7 +886,7 @@ async function viewSetup() {
       : 'Tip: use your browser menu to "Install app" or "Add to Home screen", so your receipts are kept safely.') : null,
     h('label', { class: 'f' }, h('span', {}, 'Remove items from the phone this long after "Arrived safely"'), keep),
     storeInfo,
-    h('p', { class: 'small' }, 'Receipt Capture ' + APP_VERSION + ' · categories ' + (S.custom ? S.custom.name + ' ' + S.custom.updated : CFG.version))));
+    h('p', { class: 'small' }, 'expense-tracker ' + APP_VERSION + ' · categories ' + (S.custom ? S.custom.name + ' ' + S.custom.updated : CFG.version))));
   return box;
 }
 async function removeReport(r) {
@@ -969,11 +969,11 @@ async function makeBackup() {
   const now = new Date().toISOString();
   const s = S.settings;
   const payload = {
-    format: BACKUP_FORMAT, version: BACKUP_VERSION, app: 'Receipt Capture ' + APP_VERSION, createdAt: now,
+    format: BACKUP_FORMAT, version: BACKUP_VERSION, app: 'expense-tracker ' + APP_VERSION, createdAt: now,
     settings: { reports: s.reports, current: s.current, mileageUnit: s.mileageUnit, keepDays: s.keepDays, lastCurrency: s.lastCurrency, lastCategory: s.lastCategory },
     items, batches,
   };
-  const name = `receipts-backup_${now.slice(0, 10)}.json`;
+  const name = `expense-tracker-backup_${now.slice(0, 10)}.json`;
   const ok = await deliverFile(name, JSON.stringify(payload), 'Press OK if it saved correctly, or Cancel to try again.');
   if (!ok) return;
   S.settings.lastBackupAt = now;
@@ -993,7 +993,7 @@ function validItem(i) {
 async function restoreBackup(file) {
   let d;
   try { d = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); }
-  catch (e) { alert('That file could not be read. Make sure you picked a backup file (receipts-backup_….json).'); return; }
+  catch (e) { alert('That file could not be read. Make sure you picked a backup file (expense-tracker-backup_….json).'); return; }
   if (!d || d.format !== BACKUP_FORMAT) {
     alert(d && d.format === FORMAT ? 'That is an export for an expense report, not a backup. Use "Back up now" to make a backup file.' : 'That is not a backup file.');
     return;

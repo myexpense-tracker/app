@@ -1,6 +1,6 @@
 {
-  "name": "Receipt Capture",
-  "short_name": "Receipts",
+  "name": "expense-tracker",
+  "short_name": "expense-tracker",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

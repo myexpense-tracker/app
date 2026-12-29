@@ -1,4 +1,4 @@
-/* er-config.js (public copy for the Receipt Capture app).
+/* er-config.js (public copy for expense-tracker).
  * Generated from the form's categories. No fund list: International users type their fund number,
  * and the form checks it on import. Wording is neutral on purpose; account codes match the form.
  */

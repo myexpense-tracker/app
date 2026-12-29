@@ -65,7 +65,7 @@
     border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink);
   }
   textarea { min-height: 70px; resize: vertical; }
-  input.cur { text-transform: uppercase; }
+  input.cur { text-transform: uppercase; margin-top: 6px; }
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; min-width: 0; }
@@ -146,7 +146,7 @@
 <script>
 'use strict';
 const CFG = window.ER_CONFIG;
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const FORMAT = 'expense-capture', FORMAT_VERSION = 1;
 const COMMON_CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'CHF', 'JOD', 'TRY', 'ALL', 'KZT', 'INR', 'IDR', 'PHP', 'JPY', 'CNY', 'HKD', 'MAD', 'TND', 'AED', 'SAR', 'EGP'];
 
@@ -273,7 +273,7 @@ async function askPersistentStorage() {
 
 // ---------- settings & reports ----------
 const S = {
-  settings: { reports: [], current: null, mileageUnit: 'Kilometers', keepDays: 30, lastCurrency: {}, lastCategory: {}, lastBackupAt: null },
+  settings: { reports: [], current: null, mileageUnit: 'Kilometers', keepDays: 30, lastCurrency: {}, lastCategory: {}, lastBackupAt: null, recentCurrencies: [] },
   view: 'add',
   editing: null, // item being edited (copy)
   custom: null,  // optional organisation category file loaded on this phone
@@ -457,9 +457,21 @@ async function viewExpense() {
 
   const date = h('input', { type: 'date', value: item.Date, required: true });
   const amount = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0.00', value: item.Amount, autocomplete: 'off' });
-  const curList = h('datalist', { id: 'curlist' }, ...[...new Set([t.baseCurrency, ...COMMON_CURRENCIES])].map(c => h('option', { value: c })));
-  const currency = h('input', { type: 'text', class: 'cur', value: item.Currency, maxlength: 3, autocapitalize: 'characters', autocomplete: 'off', list: 'curlist' });
-  currency.setAttribute('list', 'curlist');
+  // currency: a normal picker (recently used first, then common ones), plus "Other..." to type any code
+  const recent = [...new Set([item.Currency, ...(S.settings.recentCurrencies || []), t.baseCurrency].filter(c => /^[A-Z]{3}$/.test(c || '')))].slice(0, 6);
+  const others = [...new Set(COMMON_CURRENCIES)].filter(c => !recent.includes(c)).sort();
+  const currency = h('select', { 'aria-label': 'Currency' },
+    ...recent.map(c => h('option', { value: c, selected: c === item.Currency }, c)),
+    others.length ? h('option', { disabled: true }, '──────') : null,
+    ...others.map(c => h('option', { value: c }, c)),
+    h('option', { value: '__other' }, 'Other…'));
+  const curOther = h('input', { type: 'text', class: 'cur', maxlength: 3, autocapitalize: 'characters', autocomplete: 'off', placeholder: 'e.g. NOK', hidden: true, 'aria-label': 'Currency code' });
+  currency.addEventListener('change', () => {
+    curOther.hidden = currency.value !== '__other';
+    if (!curOther.hidden) curOther.focus();
+    checkHint();
+  });
+  const getCur = () => (currency.value === '__other' ? curOther.value : currency.value).trim().toUpperCase();
   const cat = h('select', {},
     h('option', { value: '', disabled: true, selected: !item.Account }, 'Choose a category'),
     ...cats.map(c => h('option', { value: c.code, selected: c.code === item.Account }, c.label + (c.tax ? ' (taxable)' : ''))));
@@ -475,19 +487,19 @@ async function viewExpense() {
   const hint = h('div', { class: 'hint warn', hidden: true });
   function checkHint() {
     const amt = Number(normalizeAmount(amount.value));
-    const cur = currency.value.trim().toUpperCase();
+    const cur = getCur();
     const need = !item.receipts.length && cur === t.baseCurrency && t.receiptMin > 0 && amt >= t.receiptMin;
     hint.hidden = !need;
     hint.textContent = need ? `A receipt is required for ${t.baseCurrency} ${t.receiptMin} or more.` : '';
   }
   amount.addEventListener('input', checkHint);
-  currency.addEventListener('input', checkHint);
+  curOther.addEventListener('input', checkHint);
   amount.addEventListener('blur', () => { const v = normalizeAmount(amount.value); if (v) amount.value = v; });
   drawPhotos(); checkHint();
 
   async function save() {
     const a = normalizeAmount(amount.value);
-    const cur = currency.value.trim().toUpperCase();
+    const cur = getCur();
     const problems = [];
     if (!date.value) problems.push('the date');
     if (!a) problems.push('the amount');
@@ -499,6 +511,7 @@ async function viewExpense() {
     Object.assign(item, { Date: date.value, Amount: a, Currency: cur, Account: cat.value, Description: desc.value.trim() });
     await saveItem(item);
     S.settings.lastCurrency[item.reportKey] = cur;
+    S.settings.recentCurrencies = [cur, ...(S.settings.recentCurrencies || []).filter(c => c !== cur)].slice(0, 6);
     S.settings.lastCategory[item.reportKey] = cat.value;
     await saveSettings();
     toast(isEdit ? 'Saved.' : 'Expense saved. Ready for the next one.');
@@ -506,7 +519,6 @@ async function viewExpense() {
   }
 
   return h('div', {},
-    curList,
     h('div', { class: 'card' },
       h('h2', {}, isEdit ? 'Edit expense' : 'New expense'),
       isEdit && S.settings.reports.length > 1 ? h('p', { class: 'small' }, 'For: ' + reportLabel(itemRep)) : null,
@@ -514,7 +526,7 @@ async function viewExpense() {
       hint,
       h('div', { class: 'row' },
         h('label', { class: 'f' }, h('span', {}, 'Amount'), amount),
-        h('label', { class: 'f narrow' }, h('span', {}, 'Currency'), currency)),
+        h('label', { class: 'f narrow' }, h('span', {}, 'Currency'), currency, curOther)),
       h('label', { class: 'f' }, h('span', {}, 'Date'), date),
       h('label', { class: 'f' }, h('span', {}, 'Category'), cat),
       h('div', { style: 'margin:-6px 0 8px' }, helpBtn), helpBox,

@@ -1,6 +1,6 @@
 // Receipt Capture service worker: lets the app open with no signal.
 // Network first (so updates arrive), cached copy when offline.
-const CACHE = 'receipt-capture-v3';
+const CACHE = 'receipt-capture-v4';
 const FILES = ['./', './index.html', './er-config.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

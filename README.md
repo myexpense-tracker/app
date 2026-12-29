@@ -25,6 +25,9 @@ Items exported but never confirmed are included again in the next export. Duplic
 
 **iPhone:** use **Add to Home Screen** from Safari's Share menu and open the app from there. Otherwise Safari may delete stored items after about a week without use.
 
+## Backup and restore
+**Setup → Backup → Back up now** saves one file with all reports, receipts, photos, trips and their export status. **Restore…** loads a backup on a new phone, or after the phone lost its data. A restore only adds and updates. It never deletes, and it keeps whichever copy of an item was changed most recently. The Export screen shows a reminder when items have changed and the last backup is over a week old. A loaded category file is not included in backups.
+
 ## Organisation category file (optional)
 By default the app shows general category names. In **Setup → Category names**, a user can load a category file their organisation provides (JSON, format `expense-capture-categories`). The app then shows that file's names, help text and account list, and keeps them on the phone. **Use general names** removes the file. Help text from the file is cleaned before display: only simple formatting is kept, with no links, images or scripts.
 

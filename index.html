@@ -146,7 +146,7 @@
 <script>
 'use strict';
 const CFG = window.ER_CONFIG;
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const FORMAT = 'expense-capture', FORMAT_VERSION = 1;
 const COMMON_CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'CHF', 'JOD', 'TRY', 'ALL', 'KZT', 'INR', 'IDR', 'PHP', 'JPY', 'CNY', 'HKD', 'MAD', 'TND', 'AED', 'SAR', 'EGP'];
 
@@ -273,7 +273,7 @@ async function askPersistentStorage() {
 
 // ---------- settings & reports ----------
 const S = {
-  settings: { reports: [], current: null, mileageUnit: 'Kilometers', keepDays: 30, lastCurrency: {}, lastCategory: {} },
+  settings: { reports: [], current: null, mileageUnit: 'Kilometers', keepDays: 30, lastCurrency: {}, lastCategory: {}, lastBackupAt: null },
   view: 'add',
   editing: null, // item being edited (copy)
   custom: null,  // optional organisation category file loaded on this phone
@@ -394,6 +394,7 @@ async function saveItem(item) {
   const now = new Date().toISOString();
   item.createdAt = item.createdAt || now;
   item.updatedAt = now;
+  item.changedAt = now;
   try {
     await DB.put('items', item);
   } catch (e) {
@@ -652,6 +653,8 @@ async function viewSend() {
   const items = await DB.getAll('items');
   const batches = await DB.getAll('batches');
   const box = h('div', {});
+  const notice = backupNotice(items);
+  if (notice) box.append(notice);
 
   // waiting for confirmation
   const pending = batches.filter(b => !b.confirmedAt && !b.supersededAt).sort((a, b) => a.createdAt < b.createdAt ? 1 : -1);
@@ -739,12 +742,12 @@ async function exportReport(rep) {
   const batches = await DB.getAll('batches');
   const older = batches.filter(b => b.reportKey === rep.key && !b.confirmedAt && !b.supersededAt).map(b => Object.assign(b, { supersededAt: ex.batch.createdAt }));
   await DB.putMany('batches', [...older, ex.batch]);
-  await DB.putMany('items', list.map(i => Object.assign(i, { status: 'exported', batchId: ex.batch.id })));
+  await DB.putMany('items', list.map(i => Object.assign(i, { status: 'exported', batchId: ex.batch.id, changedAt: ex.batch.createdAt })));
   toast('Exported. Batch code ' + ex.batch.code, 4000);
   setView('send');
 }
 // Share sheet where possible (OneDrive, Files, AirDrop, mail...), otherwise a download.
-async function deliverFile(filename, text) {
+async function deliverFile(filename, text, afterDownload) {
   const tries = [
     new File([text], filename, { type: 'application/json' }),
     new File([text], filename.replace(/\.json$/, '.txt'), { type: 'text/plain' }),
@@ -765,14 +768,14 @@ async function deliverFile(filename, text) {
   const a = h('a', { href: url, download: filename, style: 'display:none' });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
-  return confirm('The file "' + filename + '" was downloaded.\n\nPress OK if it saved correctly (it will wait for "Arrived safely"), or Cancel to try again.');
+  return confirm('The file "' + filename + '" was downloaded.\n\n' + (afterDownload || 'Press OK if it saved correctly (it will wait for "Arrived safely"), or Cancel to try again.'));
 }
 async function confirmBatch(b) {
   if (!confirm('Did your expense report show batch code ' + b.code + '?\n\nPress OK to mark these items as done.')) return;
   const now = new Date().toISOString();
   const items = await DB.getAll('items');
   const ids = new Set(b.itemIds);
-  const done = items.filter(i => ids.has(i.id) && i.status !== 'confirmed').map(i => Object.assign(i, { status: 'confirmed', confirmedAt: now }));
+  const done = items.filter(i => ids.has(i.id) && i.status !== 'confirmed').map(i => Object.assign(i, { status: 'confirmed', confirmedAt: now, changedAt: now }));
   await DB.putMany('items', done);
   // earlier batches for this report are fully covered now
   const batches = await DB.getAll('batches');
@@ -850,6 +853,19 @@ async function viewSetup() {
     catIn,
     h('div', { class: 'btns' }, pickBtn,
       S.custom ? h('button', { type: 'button', class: 'btn danger', onclick: clearCategoryFile }, 'Use general names') : null)));
+
+  // backup & restore
+  const restoreIn = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true });
+  restoreIn.addEventListener('change', async () => { const f = restoreIn.files[0]; restoreIn.value = ''; if (f) await restoreBackup(f); });
+  box.append(h('div', { class: 'card' },
+    h('h2', {}, 'Backup'),
+    h('p', {}, 'A backup is one file with your reports, receipts, photos and trips. Keep it somewhere safe (e.g. OneDrive). Restore it on a new phone, or if this phone loses its data.'),
+    h('p', { class: 'small' }, S.settings.lastBackupAt ? 'Last backup: ' + fmtDateTime(S.settings.lastBackupAt) + '.' : 'No backup made yet on this phone.'),
+    h('p', { class: 'small' }, 'The category file (if you loaded one) is not included. Load it again after restoring.'),
+    restoreIn,
+    h('div', { class: 'btns' },
+      h('button', { type: 'button', class: 'btn primary', onclick: makeBackup }, 'Back up now'),
+      h('button', { type: 'button', class: 'btn', onclick: () => restoreIn.click() }, 'Restore…'))));
 
   // phone storage
   const keep = h('select', {}, ...[7, 14, 30, 60, 90].map(d => h('option', { value: d, selected: d === S.settings.keepDays }, d + ' days')));
@@ -933,6 +949,104 @@ async function clearCategoryFile() {
   S.custom = null;
   toast('Using general names.');
   render();
+}
+
+// ---------- backup & restore ----------
+const BACKUP_FORMAT = 'expense-capture-backup', BACKUP_VERSION = 1;
+const STATUS_RANK = { new: 0, exported: 1, confirmed: 2 };
+function backupNotice(items) {
+  const open = items.filter(i => i.status !== 'confirmed');
+  if (!open.length) return null;
+  const last = S.settings.lastBackupAt ? Date.parse(S.settings.lastBackupAt) : 0;
+  const changedSince = open.filter(i => Date.parse(i.changedAt || i.updatedAt || 0) > last).length;
+  if (!changedSince || (last && Date.now() - last < 7 * 86400000)) return null;
+  return h('div', { class: 'notice' },
+    (last ? `${changedSince} item${changedSince === 1 ? ' has' : 's have'} changed since your last backup (${fmtDate(S.settings.lastBackupAt)}). ` : `You have ${open.length} item${open.length === 1 ? '' : 's'} on this phone and no backup yet. `),
+    h('button', { type: 'button', class: 'linkish', onclick: makeBackup }, 'Back up now'));
+}
+async function makeBackup() {
+  const [items, batches] = await Promise.all([DB.getAll('items'), DB.getAll('batches')]);
+  const now = new Date().toISOString();
+  const s = S.settings;
+  const payload = {
+    format: BACKUP_FORMAT, version: BACKUP_VERSION, app: 'Receipt Capture ' + APP_VERSION, createdAt: now,
+    settings: { reports: s.reports, current: s.current, mileageUnit: s.mileageUnit, keepDays: s.keepDays, lastCurrency: s.lastCurrency, lastCategory: s.lastCategory },
+    items, batches,
+  };
+  const name = `receipts-backup_${now.slice(0, 10)}.json`;
+  const ok = await deliverFile(name, JSON.stringify(payload), 'Press OK if it saved correctly, or Cancel to try again.');
+  if (!ok) return;
+  S.settings.lastBackupAt = now;
+  await saveSettings();
+  toast('Backup saved: ' + items.length + ' item' + (items.length === 1 ? '' : 's') + '.');
+  render();
+}
+function newer(a, b) { // which copy of the same item/batch to keep
+  const ta = Date.parse(a.changedAt || a.updatedAt || a.createdAt || 0), tb = Date.parse(b.changedAt || b.updatedAt || b.createdAt || 0);
+  if (ta !== tb) return ta > tb ? a : b;
+  return (STATUS_RANK[a.status] || 0) >= (STATUS_RANK[b.status] || 0) ? a : b;
+}
+function validItem(i) {
+  return i && typeof i.id === 'string' && (i.kind === 'expense' || i.kind === 'mileage') && typeof i.reportKey === 'string' &&
+    (i.status in STATUS_RANK) && (i.kind === 'mileage' || Array.isArray(i.receipts));
+}
+async function restoreBackup(file) {
+  let d;
+  try { d = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); }
+  catch (e) { alert('That file could not be read. Make sure you picked a backup file (receipts-backup_….json).'); return; }
+  if (!d || d.format !== BACKUP_FORMAT) {
+    alert(d && d.format === FORMAT ? 'That is an export for an expense report, not a backup. Use "Back up now" to make a backup file.' : 'That is not a backup file.');
+    return;
+  }
+  if (!(d.version <= BACKUP_VERSION)) { alert('This backup was made by a newer version of the app. Open the app while online to update it, then try again.'); return; }
+  const incoming = (Array.isArray(d.items) ? d.items : []).filter(validItem);
+  const inBatches = (Array.isArray(d.batches) ? d.batches : []).filter(b => b && typeof b.id === 'string' && Array.isArray(b.itemIds));
+  const inReports = ((d.settings && Array.isArray(d.settings.reports)) ? d.settings.reports : [])
+    .filter(r => r && CFG.types[r.type]).map(r => ({ type: r.type, fund: String(r.fund || ''), project: String(r.project || ''), key: reportKey(r) }));
+
+  const [items, batches] = await Promise.all([DB.getAll('items'), DB.getAll('batches')]);
+  const have = new Map(items.map(i => [i.id, i]));
+  let added = 0, updated = 0, same = 0;
+  const toPut = [];
+  for (const i of incoming) {
+    const mine = have.get(i.id);
+    if (!mine) { toPut.push(i); added++; }
+    else if (newer(i, mine) === i && JSON.stringify(i) !== JSON.stringify(mine)) { toPut.push(i); updated++; }
+    else same++;
+  }
+  const haveB = new Map(batches.map(b => [b.id, b]));
+  const batchPut = inBatches.filter(b => !haveB.has(b.id) || (!haveB.get(b.id).confirmedAt && b.confirmedAt));
+  const newReports = inReports.filter(r => !findReport(r.key));
+  const open = incoming.filter(i => i.status !== 'confirmed').length;
+
+  if (!added && !updated && !newReports.length) { alert('Everything in this backup is already on this phone. Nothing to restore.'); return; }
+  if (!confirm(`Restore the backup from ${fmtDateTime(d.createdAt)}?\n\n` +
+      `It has ${incoming.length} item${incoming.length === 1 ? '' : 's'} (${open} not yet on a report) and ${inReports.length} report${inReports.length === 1 ? '' : 's'}.\n` +
+      `This phone will get ${added} new and ${updated} updated item${updated === 1 ? '' : 's'}` + (newReports.length ? ` and ${newReports.length} report${newReports.length === 1 ? '' : 's'}` : '') + '.\n\n' +
+      'Nothing on this phone is deleted.')) return;
+
+  try {
+    if (toPut.length) await DB.putMany('items', toPut);
+    if (batchPut.length) await DB.putMany('batches', batchPut);
+  } catch (e) {
+    alert('The restore could not finish' + (e && e.name === 'QuotaExceededError' ? ' because the phone storage is full.' : '.') + ' ' + ((e && e.message) || ''));
+    return;
+  }
+  const wasEmpty = !S.settings.reports.length;
+  S.settings.reports = S.settings.reports.concat(newReports);
+  if (wasEmpty && d.settings) { // a fresh phone: take the other preferences too
+    const bs = d.settings;
+    if (bs.current && findReport(bs.current)) S.settings.current = bs.current;
+    if (bs.mileageUnit === 'Miles' || bs.mileageUnit === 'Kilometers') S.settings.mileageUnit = bs.mileageUnit;
+    if ([7, 14, 30, 60, 90].includes(bs.keepDays)) S.settings.keepDays = bs.keepDays;
+    if (bs.lastCurrency && typeof bs.lastCurrency === 'object') S.settings.lastCurrency = Object.assign({}, bs.lastCurrency);
+    if (bs.lastCategory && typeof bs.lastCategory === 'object') S.settings.lastCategory = Object.assign({}, bs.lastCategory);
+  }
+  if (!S.settings.current && S.settings.reports.length) S.settings.current = S.settings.reports[0].key;
+  await saveSettings();
+  askPersistentStorage();
+  toast(`Restored: ${added} new, ${updated} updated.`, 4000);
+  setView('list');
 }
 
 // ---------- housekeeping ----------

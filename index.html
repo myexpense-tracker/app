@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Receipts">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Receipts</title>
+<style>
+  :root {
+    --ink: #1d2733; --muted: #5d6b7a; --line: #d9e0e7; --bg: #f4f6f8; --card: #fff;
+    --brand: #1f4e79; --brand-ink: #fff; --ok: #1e7b4a; --warn: #a15c00; --bad: #b3261e;
+    --radius: 12px; --tap: 48px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink); background: var(--bg);
+    display: flex; flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    background: var(--brand); color: var(--brand-ink);
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    position: sticky; top: 0; z-index: 5;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header .for { margin-top: 6px; display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  header .for select {
+    flex: 1; min-height: 38px; border-radius: 8px; border: 0; padding: 0 10px;
+    font-size: 15px; background: rgba(255,255,255,.95); color: var(--ink);
+  }
+  main { flex: 1; overflow-y: auto; padding: 14px 14px 100px; -webkit-overflow-scrolling: touch; }
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--card); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  nav.tabs button {
+    border: 0; background: none; min-height: 58px; font-size: 12px; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  nav.tabs button .ico { font-size: 21px; line-height: 1; }
+  nav.tabs button.on { color: var(--brand); font-weight: 600; }
+  nav.tabs .badge {
+    display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--warn); color: #fff; font-size: 11px; line-height: 18px;
+  }
+  .card { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  h2 { font-size: 17px; margin: 4px 0 12px; }
+  h3 { font-size: 15px; margin: 16px 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  label.f { display: block; margin-bottom: 12px; }
+  label.f > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; min-height: var(--tap); padding: 10px 12px; font-size: 16px;
+    border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink);
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  input.cur { text-transform: uppercase; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; min-width: 0; }
+  .row > .narrow { flex: 0 0 34%; }
+  .check { display: flex; align-items: center; gap: 10px; min-height: var(--tap); margin-bottom: 12px; }
+  .check input { width: 22px; min-height: 22px; height: 22px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: var(--tap); padding: 0 18px; border-radius: 10px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink); font-size: 16px; font-weight: 500; text-decoration: none;
+  }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .btn.danger { color: var(--bad); border-color: #f0c9c6; }
+  .btn.block { width: 100%; }
+  .btn:disabled { opacity: .5; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+  .btns .btn { flex: 1; }
+  .hint { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
+  .hint.warn { color: var(--warn); }
+  .help { font-size: 13px; background: #f0f4f8; border-radius: 8px; padding: 8px 12px; margin: -4px 0 12px; }
+  .help ul { margin: 4px 0; padding-left: 18px; }
+  .linkish { background: none; border: 0; color: var(--brand); font-size: 13px; padding: 4px 0; text-decoration: underline; }
+  .photos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .thumb { position: relative; width: 84px; height: 84px; border-radius: 8px; overflow: hidden; background: #e6ebf0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb button { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; border-radius: 13px; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 26px; padding: 0; }
+  .addphoto { width: 84px; height: 84px; border-radius: 8px; border: 2px dashed var(--line); background: #fff; color: var(--brand); font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .addphoto .ico { font-size: 24px; }
+  .item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item .main { flex: 1; min-width: 0; }
+  .item .desc { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .meta { font-size: 13px; color: var(--muted); }
+  .item .amt { text-align: right; font-weight: 600; white-space: nowrap; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; margin-top: 4px; }
+  .chip.new { background: #e3eefa; color: var(--brand); }
+  .chip.exported { background: #fdf0dc; color: var(--warn); }
+  .chip.confirmed { background: #e2f3ea; color: var(--ok); }
+  .item.confirmed { opacity: .6; }
+  .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
+  .batch { border-left: 4px solid var(--warn); }
+  .code { font: 600 22px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; }
+  .notice { background: #fff8e8; border: 1px solid #f1dcae; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
+  .seg button { flex: 1; min-height: 44px; border: 0; background: #fff; font-size: 15px; color: var(--ink); }
+  .seg button.on { background: var(--brand); color: #fff; }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #22303d; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px;
+    max-width: 90vw; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20;
+  }
+  #toast.show { opacity: 1; }
+  .viewer { position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 30; display: flex; align-items: center; justify-content: center; }
+  .viewer img { max-width: 100%; max-height: 100%; }
+  .small { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Receipts</h1>
+  <div class="for" id="forBar" hidden>
+    <span>For:</span>
+    <select id="forSelect" aria-label="Which expense report"></select>
+  </div>
+</header>
+<main id="view"></main>
+<nav class="tabs" id="tabs">
+  <button data-view="add"><span class="ico">&#128247;</span>Expense</button>
+  <button data-view="trip"><span class="ico">&#128663;</span>Trip</button>
+  <button data-view="list"><span class="ico">&#9776;</span>List</button>
+  <button data-view="send"><span class="ico">&#128228;</span><span>Export <span class="badge" id="sendBadge" hidden></span></span></button>
+  <button data-view="setup"><span class="ico">&#9881;</span>Setup</button>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="er-config.js"></script>
+<script>
+'use strict';
+const CFG = window.ER_CONFIG;
+const APP_VERSION = '1.0.0';
+const FORMAT = 'expense-capture', FORMAT_VERSION = 1;
+const COMMON_CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'CHF', 'JOD', 'TRY', 'ALL', 'KZT', 'INR', 'IDR', 'PHP', 'JPY', 'CNY', 'HKD', 'MAD', 'TND', 'AED', 'SAR', 'EGP'];
+
+// ---------- small helpers ----------
+const $ = sel => document.querySelector(sel);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v; // only ever used for help text from er-config.js
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+function toast(msg, ms) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), ms || 2600);
+}
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  const x = [...b].map(v => v.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+function batchCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
+  return [...crypto.getRandomValues(new Uint8Array(4))].map(v => A[v % A.length]).join('');
+}
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso);
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: iso.length === 10 ? undefined : 'numeric' });
+}
+function fmtDateTime(iso) {
+  return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+// "12,50" / "1.234,50" / "1,234.50" / "€12.50" -> "12.50"
+function normalizeAmount(s, decimals) {
+  decimals = decimals === undefined ? 2 : decimals;
+  s = String(s || '').replace(/[^\d.,-]/g, '');
+  if (!s) return '';
+  const lastDot = s.lastIndexOf('.'), lastComma = s.lastIndexOf(',');
+  if (lastDot >= 0 && lastComma >= 0) {
+    s = lastComma > lastDot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (lastComma >= 0) {
+    const decimals = s.length - lastComma - 1;
+    s = (decimals === 3 && s.split(',').length === 2 && s.indexOf(',') > 0) ? s.replace(',', '') : s.replace(/,(?=[^,]*,)/g, '').replace(',', '.');
+  }
+  const n = Number(s);
+  if (!isFinite(n)) return '';
+  return decimals === 2 ? n.toFixed(2) : String(Math.round(n * 10) / 10);
+}
+function normalizeNumber(s) { return normalizeAmount(s, 1); }
+function decodeEntities(s) {
+  const t = document.createElement('textarea'); t.innerHTML = s || ''; return t.value;
+}
+
+// Help text may come from a loaded file: keep only simple formatting tags, no attributes, no scripts.
+function safeHtml(html) {
+  const doc = new DOMParser().parseFromString('<div>' + String(html || '') + '</div>', 'text/html');
+  const ALLOWED = new Set(['UL', 'OL', 'LI', 'BR', 'P', 'B', 'I', 'STRONG', 'EM', 'SPAN']);
+  const root = doc.body.firstElementChild;
+  (function clean(node) {
+    for (const el of [...node.children]) {
+      if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') { el.remove(); continue; }
+      clean(el);
+      if (!ALLOWED.has(el.tagName)) { el.replaceWith(...el.childNodes); continue; }
+      for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    }
+  })(root);
+  return root.innerHTML;
+}
+
+// ---------- storage (IndexedDB on the phone) ----------
+const DB = (() => {
+  let dbp;
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const done = t => new Promise((res, rej) => { t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error('Storage failed')); });
+  function open() {
+    if (!dbp) dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('receipt-capture', 1);
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        db.createObjectStore('items', { keyPath: 'id' });
+        db.createObjectStore('batches', { keyPath: 'id' });
+        db.createObjectStore('kv');
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return dbp;
+  }
+  return {
+    async getAll(store) { const db = await open(); return req(db.transaction(store).objectStore(store).getAll()); },
+    async get(store, key) { const db = await open(); return req(db.transaction(store).objectStore(store).get(key)); },
+    async put(store, val, key) { const db = await open(); const t = db.transaction(store, 'readwrite'); t.objectStore(store).put(val, key); return done(t); },
+    async putMany(store, vals) { const db = await open(); const t = db.transaction(store, 'readwrite'); const s = t.objectStore(store); vals.forEach(v => s.put(v)); return done(t); },
+    async del(store, key) { const db = await open(); const t = db.transaction(store, 'readwrite'); t.objectStore(store).delete(key); return done(t); },
+    async delMany(store, keys) { const db = await open(); const t = db.transaction(store, 'readwrite'); const s = t.objectStore(store); keys.forEach(k => s.delete(k)); return done(t); },
+  };
+})();
+
+async function askPersistentStorage() {
+  try {
+    if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) {
+      await navigator.storage.persist();
+    }
+  } catch (e) { /* not supported - nothing to do */ }
+}
+
+// ---------- settings & reports ----------
+const S = {
+  settings: { reports: [], current: null, mileageUnit: 'Kilometers', keepDays: 30, lastCurrency: {}, lastCategory: {} },
+  view: 'add',
+  editing: null, // item being edited (copy)
+  custom: null,  // optional organisation category file loaded on this phone
+};
+async function loadSettings() {
+  const s = await DB.get('kv', 'settings');
+  if (s) S.settings = Object.assign(S.settings, s);
+  S.custom = (await DB.get('kv', 'customCategories')) || null;
+}
+function saveSettings() { return DB.put('kv', S.settings, 'settings'); }
+
+function reportKey(r) { return r.type + '|' + (r.fund || r.project || ''); }
+// built-in (neutral) settings, with names from the organisation's category file when one is loaded
+function typeCfg(type) {
+  const base = CFG.types[type];
+  const c = S.custom && S.custom.types && S.custom.types[type];
+  if (!base || !c) return base;
+  return Object.assign({}, base, { label: c.label || base.label, categories: c.categories || base.categories });
+}
+function customFunds() {
+  return S.custom && Array.isArray(S.custom.intlFunds) ? S.custom.intlFunds.filter(f => !f.retired) : null;
+}
+function fundName(v) {
+  const f = (customFunds() || []).find(x => x.value === v);
+  return f ? f.text : v;
+}
+function reportLabel(r) {
+  const t = typeCfg(r.type);
+  if (!t) return r.type;
+  if (t.needs === 'fund') return 'International · ' + fundName(r.fund);
+  if (t.needs === 'project') return 'Project · ' + r.project;
+  return t.label;
+}
+function findReport(key) { return S.settings.reports.find(r => r.key === key); }
+function currentReport() { return findReport(S.settings.current) || S.settings.reports[0] || null; }
+function categoriesFor(type) {
+  const cats = (typeCfg(type) || {}).categories || {};
+  return Object.entries(cats).filter(([, c]) => !c.noCapture)
+    .sort((a, b) => (a[1].seq - b[1].seq) || (a[0] < b[0] ? -1 : 1))
+    .map(([code, c]) => ({ code, label: decodeEntities(c.label), tax: c.tax, help: c.help }));
+}
+function categoryLabel(type, code) {
+  const c = ((typeCfg(type) || {}).categories || {})[code];
+  return c ? decodeEntities(c.label) : code;
+}
+
+function renderForBar() {
+  const bar = $('#forBar'), sel = $('#forSelect');
+  const reps = S.settings.reports;
+  bar.hidden = reps.length < 2;
+  sel.replaceChildren(...reps.map(r => h('option', { value: r.key, selected: r.key === (currentReport() || {}).key }, reportLabel(r))));
+}
+
+// ---------- images ----------
+async function compressImage(file) {
+  const MAX = 1600, QUALITY = 0.72;
+  let src;
+  try {
+    src = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch (e) {
+    src = await new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => rej(new Error('That photo could not be read.'));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  const w0 = src.width, h0 = src.height, s = Math.min(1, MAX / Math.max(w0, h0));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w0 * s)); c.height = Math.max(1, Math.round(h0 * s));
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(src, 0, 0, c.width, c.height);
+  if (src.close) src.close();
+  const url = c.toDataURL('image/jpeg', QUALITY);
+  return { type: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) };
+}
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.slice(r.result.indexOf(',') + 1));
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(file);
+  });
+}
+async function readReceiptFile(file) {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (file.size > 8 * 1024 * 1024) throw new Error('That PDF is larger than 8 MB.');
+    return { type: 'application/pdf', data: await fileToBase64(file) };
+  }
+  return compressImage(file);
+}
+function showImage(r) {
+  if (r.type !== 'image/jpeg' && !r.type.startsWith('image/')) return;
+  const v = h('div', { class: 'viewer', onclick: () => v.remove() }, h('img', { src: `data:${r.type};base64,${r.data}`, alt: 'Receipt' }));
+  document.body.append(v);
+}
+
+// ---------- items ----------
+function blankExpense(rep) {
+  const t = typeCfg(rep.type);
+  return {
+    id: uuid(), kind: 'expense', reportKey: rep.key, status: 'new',
+    Date: today(), Description: '', Amount: '',
+    Currency: S.settings.lastCurrency[rep.key] || t.baseCurrency,
+    Account: S.settings.lastCategory[rep.key] || '',
+    receipts: [],
+  };
+}
+function blankTrip(rep) {
+  return {
+    id: uuid(), kind: 'mileage', reportKey: rep.key, status: 'new',
+    Date: today(), Description: '', StartOdometer: '', EndOdometer: '', Distance: '',
+    MileageUnit: S.settings.mileageUnit || 'Kilometers', Taxable: false,
+  };
+}
+async function saveItem(item) {
+  const now = new Date().toISOString();
+  item.createdAt = item.createdAt || now;
+  item.updatedAt = now;
+  try {
+    await DB.put('items', item);
+  } catch (e) {
+    alert('Could not save on this phone' + (e && e.name === 'QuotaExceededError' ? ' because its storage is full.' : '.') + '\n\n' + (e && e.message || ''));
+    throw e;
+  }
+  askPersistentStorage();
+}
+
+// ---------- views ----------
+function setView(v, editing) {
+  S.view = v;
+  S.editing = editing || null;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  render();
+}
+async function render() {
+  const main = $('#view');
+  renderForBar();
+  refreshBadge();
+  if (!S.settings.reports.length && S.view !== 'setup') S.view = 'setup';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+  const views = { add: viewExpense, trip: viewTrip, list: viewList, send: viewSend, setup: viewSetup };
+  main.replaceChildren(await views[S.view]());
+  main.scrollTop = 0;
+}
+async function refreshBadge() {
+  const items = await DB.getAll('items');
+  const n = items.filter(i => i.status !== 'confirmed').length;
+  const b = $('#sendBadge');
+  b.hidden = !n; b.textContent = n;
+}
+
+// ----- expense -----
+async function viewExpense() {
+  const rep = currentReport();
+  const item = S.editing && S.editing.kind === 'expense' ? S.editing : blankExpense(rep);
+  const itemRep = findReport(item.reportKey) || rep;
+  const t = typeCfg(itemRep.type);
+  const cats = categoriesFor(itemRep.type);
+  const isEdit = !!S.editing;
+
+  const photos = h('div', { class: 'photos' });
+  const fileIn = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, hidden: true });
+  function drawPhotos() {
+    photos.replaceChildren(
+      ...item.receipts.map((r, i) => h('div', { class: 'thumb' },
+        r.type === 'application/pdf' ? 'PDF' : h('img', { src: `data:${r.type};base64,${r.data}`, alt: 'Receipt photo', onclick: () => showImage(r) }),
+        h('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { item.receipts.splice(i, 1); drawPhotos(); checkHint(); } }, '×'))),
+      h('button', { type: 'button', class: 'addphoto', onclick: () => fileIn.click() }, h('span', { class: 'ico' }, '+'), item.receipts.length ? 'Add page' : 'Receipt'));
+  }
+  fileIn.addEventListener('change', async () => {
+    const files = [...fileIn.files]; fileIn.value = '';
+    for (const f of files) {
+      try { item.receipts.push(await readReceiptFile(f)); }
+      catch (e) { alert(e.message || 'That file could not be added.'); }
+    }
+    drawPhotos(); checkHint();
+  });
+
+  const date = h('input', { type: 'date', value: item.Date, required: true });
+  const amount = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0.00', value: item.Amount, autocomplete: 'off' });
+  const curList = h('datalist', { id: 'curlist' }, ...[...new Set([t.baseCurrency, ...COMMON_CURRENCIES])].map(c => h('option', { value: c })));
+  const currency = h('input', { type: 'text', class: 'cur', value: item.Currency, maxlength: 3, autocapitalize: 'characters', autocomplete: 'off', list: 'curlist' });
+  currency.setAttribute('list', 'curlist');
+  const cat = h('select', {},
+    h('option', { value: '', disabled: true, selected: !item.Account }, 'Choose a category'),
+    ...cats.map(c => h('option', { value: c.code, selected: c.code === item.Account }, c.label + (c.tax ? ' (taxable)' : ''))));
+  const helpBox = h('div', { class: 'help', hidden: true });
+  const helpBtn = h('button', { type: 'button', class: 'linkish' }, 'What goes in this category?');
+  helpBtn.addEventListener('click', () => {
+    const c = cats.find(x => x.code === cat.value);
+    if (c && c.help) helpBox.innerHTML = safeHtml(c.help); else helpBox.textContent = c ? 'No extra help for this category.' : 'Choose a category first.';
+    helpBox.hidden = !helpBox.hidden;
+  });
+  cat.addEventListener('change', () => { helpBox.hidden = true; });
+  const desc = h('textarea', { placeholder: 'What and who for, e.g. "Lunch with visiting colleagues"', rows: 2 }, item.Description);
+  const hint = h('div', { class: 'hint warn', hidden: true });
+  function checkHint() {
+    const amt = Number(normalizeAmount(amount.value));
+    const cur = currency.value.trim().toUpperCase();
+    const need = !item.receipts.length && cur === t.baseCurrency && t.receiptMin > 0 && amt >= t.receiptMin;
+    hint.hidden = !need;
+    hint.textContent = need ? `A receipt is required for ${t.baseCurrency} ${t.receiptMin} or more.` : '';
+  }
+  amount.addEventListener('input', checkHint);
+  currency.addEventListener('input', checkHint);
+  amount.addEventListener('blur', () => { const v = normalizeAmount(amount.value); if (v) amount.value = v; });
+  drawPhotos(); checkHint();
+
+  async function save() {
+    const a = normalizeAmount(amount.value);
+    const cur = currency.value.trim().toUpperCase();
+    const problems = [];
+    if (!date.value) problems.push('the date');
+    if (!a) problems.push('the amount');
+    if (!/^[A-Z]{3}$/.test(cur)) problems.push('a 3-letter currency code (e.g. EUR)');
+    if (!cat.value) problems.push('a category');
+    if (!desc.value.trim()) problems.push('a description');
+    if (problems.length) { alert('Please add ' + problems.join(', ') + '.'); return; }
+    if (item.status === 'exported' && !confirm('This expense was already exported. If it is already on your report, change it there instead - the form will skip it as a duplicate.\n\nSave the change here anyway?')) return;
+    Object.assign(item, { Date: date.value, Amount: a, Currency: cur, Account: cat.value, Description: desc.value.trim() });
+    await saveItem(item);
+    S.settings.lastCurrency[item.reportKey] = cur;
+    S.settings.lastCategory[item.reportKey] = cat.value;
+    await saveSettings();
+    toast(isEdit ? 'Saved.' : 'Expense saved. Ready for the next one.');
+    setView(isEdit ? 'list' : 'add');
+  }
+
+  return h('div', {},
+    curList,
+    h('div', { class: 'card' },
+      h('h2', {}, isEdit ? 'Edit expense' : 'New expense'),
+      isEdit && S.settings.reports.length > 1 ? h('p', { class: 'small' }, 'For: ' + reportLabel(itemRep)) : null,
+      h('label', { class: 'f' }, h('span', {}, 'Receipt photo(s)'), photos, fileIn),
+      hint,
+      h('div', { class: 'row' },
+        h('label', { class: 'f' }, h('span', {}, 'Amount'), amount),
+        h('label', { class: 'f narrow' }, h('span', {}, 'Currency'), currency)),
+      h('label', { class: 'f' }, h('span', {}, 'Date'), date),
+      h('label', { class: 'f' }, h('span', {}, 'Category'), cat),
+      h('div', { style: 'margin:-6px 0 8px' }, helpBtn), helpBox,
+      h('label', { class: 'f' }, h('span', {}, 'Description'), desc),
+      h('div', { class: 'btns' },
+        isEdit ? h('button', { type: 'button', class: 'btn', onclick: () => setView('list') }, 'Cancel') : null,
+        h('button', { type: 'button', class: 'btn primary', onclick: save }, isEdit ? 'Save changes' : 'Save expense')),
+      isEdit ? itemFooter(item) : null));
+}
+
+// ----- trip (mileage) -----
+async function viewTrip() {
+  const rep = currentReport();
+  const item = S.editing && S.editing.kind === 'mileage' ? S.editing : blankTrip(rep);
+  const itemRep = findReport(item.reportKey) || rep;
+  const t = typeCfg(itemRep.type);
+  const isEdit = !!S.editing;
+  let mode = (item.StartOdometer || item.EndOdometer) ? 'odo' : 'dist';
+  let unit = item.MileageUnit || 'Kilometers';
+
+  const date = h('input', { type: 'date', value: item.Date });
+  const desc = h('textarea', { rows: 2, placeholder: 'Where and why, e.g. "Office - airport, visitor pick-up"' }, item.Description);
+  const start = h('input', { type: 'text', inputmode: 'decimal', value: item.StartOdometer, placeholder: 'Start' });
+  const end = h('input', { type: 'text', inputmode: 'decimal', value: item.EndOdometer, placeholder: 'End' });
+  const dist = h('input', { type: 'text', inputmode: 'decimal', value: item.Distance, placeholder: '0' });
+  const odoBox = h('div', { class: 'row' }, h('label', { class: 'f' }, h('span', {}, 'Odometer start'), start), h('label', { class: 'f' }, h('span', {}, 'Odometer end'), end));
+  const distBox = h('label', { class: 'f' }, h('span', {}, 'Distance'), dist);
+  const calc = h('div', { class: 'hint' });
+  function upd() {
+    odoBox.hidden = mode !== 'odo'; distBox.hidden = mode !== 'dist';
+    const s = Number(normalizeNumber(start.value)), e = Number(normalizeNumber(end.value));
+    calc.textContent = mode === 'odo' && start.value && end.value ? (e > s ? `= ${Math.round((e - s) * 10) / 10} ${unit === 'Miles' ? 'miles' : 'km'}` : 'End must be more than start.') : '';
+    calc.hidden = !calc.textContent;
+  }
+  [start, end].forEach(x => x.addEventListener('input', upd));
+  const modeSeg = h('div', { class: 'seg' },
+    h('button', { type: 'button', class: mode === 'dist' ? 'on' : '', onclick: e => { mode = 'dist'; segOn(modeSeg, e.target); upd(); } }, 'Distance'),
+    h('button', { type: 'button', class: mode === 'odo' ? 'on' : '', onclick: e => { mode = 'odo'; segOn(modeSeg, e.target); upd(); } }, 'Odometer'));
+  const unitSeg = h('div', { class: 'seg' },
+    h('button', { type: 'button', class: unit === 'Kilometers' ? 'on' : '', onclick: e => { unit = 'Kilometers'; segOn(unitSeg, e.target); upd(); } }, 'km'),
+    h('button', { type: 'button', class: unit === 'Miles' ? 'on' : '', onclick: e => { unit = 'Miles'; segOn(unitSeg, e.target); upd(); } }, 'miles'));
+  const taxable = h('input', { type: 'checkbox', checked: !!item.Taxable });
+  upd();
+
+  async function save() {
+    const problems = [];
+    let s = '', e = '', d = '';
+    if (mode === 'odo') {
+      s = normalizeNumber(start.value); e = normalizeNumber(end.value);
+      if (!s || !e || Number(e) <= Number(s)) problems.push('start and end odometer readings (end more than start)');
+      else d = String(Math.round((Number(e) - Number(s)) * 10) / 10);
+    } else {
+      d = normalizeNumber(dist.value);
+      if (!d || Number(d) <= 0) problems.push('the distance');
+    }
+    if (!date.value) problems.push('the date');
+    if (!desc.value.trim()) problems.push('a description');
+    if (problems.length) { alert('Please add ' + problems.join(', ') + '.'); return; }
+    if (item.status === 'exported' && !confirm('This trip was already exported. If it is already on your report, change it there instead.\n\nSave the change here anyway?')) return;
+    Object.assign(item, { Date: date.value, Description: desc.value.trim(), StartOdometer: s, EndOdometer: e, Distance: d, MileageUnit: unit, Taxable: !!(t.allowTaxable && taxable.checked) });
+    await saveItem(item);
+    S.settings.mileageUnit = unit; await saveSettings();
+    toast(isEdit ? 'Saved.' : 'Trip saved.');
+    setView(isEdit ? 'list' : 'trip');
+  }
+
+  return h('div', { class: 'card' },
+    h('h2', {}, isEdit ? 'Edit trip' : 'New mileage trip'),
+    h('label', { class: 'f' }, h('span', {}, 'Date'), date),
+    h('label', { class: 'f' }, h('span', {}, 'Description'), desc),
+    modeSeg, odoBox, distBox, calc, unitSeg,
+    t.allowTaxable ? h('label', { class: 'check' }, taxable, 'Taxable trip') : null,
+    h('div', { class: 'btns' },
+      isEdit ? h('button', { type: 'button', class: 'btn', onclick: () => setView('list') }, 'Cancel') : null,
+      h('button', { type: 'button', class: 'btn primary', onclick: save }, isEdit ? 'Save changes' : 'Save trip')),
+    isEdit ? itemFooter(item) : null);
+}
+function segOn(seg, btn) { seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn)); }
+
+function itemFooter(item) {
+  const box = h('div', { style: 'margin-top:16px;border-top:1px solid var(--line);padding-top:12px' });
+  box.append(h('p', { class: 'small' }, statusText(item)));
+  const btns = h('div', { class: 'btns' });
+  if (item.status !== 'new') {
+    btns.append(h('button', { type: 'button', class: 'btn', onclick: async () => {
+      if (!confirm('Mark this as NOT sent? It will be included in the next export again.')) return;
+      item.status = 'new'; item.batchId = null; item.confirmedAt = null;
+      await saveItem(item); toast('Will be exported again.'); setView('list');
+    } }, 'Mark as not sent'));
+  }
+  btns.append(h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+    if (!confirm('Delete this ' + (item.kind === 'mileage' ? 'trip' : 'expense') + ' from the phone? There is no undo.')) return;
+    await DB.del('items', item.id); toast('Deleted.'); setView('list');
+  } }, 'Delete'));
+  box.append(btns);
+  return box;
+}
+function statusText(i) {
+  if (i.status === 'confirmed') return 'Arrived on your report ' + fmtDate(i.confirmedAt) + '. It will be removed from the phone after ' + S.settings.keepDays + ' days.';
+  if (i.status === 'exported') return 'Exported, waiting for "Arrived safely".';
+  return 'Not exported yet.';
+}
+
+// ----- list -----
+async function viewList() {
+  const items = await DB.getAll('items');
+  const box = h('div', {});
+  if (!items.length) {
+    box.append(h('div', { class: 'card empty' }, 'Nothing captured yet. Tap ', h('b', {}, 'Expense'), ' or ', h('b', {}, 'Trip'), ' to start.'));
+    return box;
+  }
+  const order = { new: 0, exported: 1, confirmed: 2 };
+  for (const rep of S.settings.reports) {
+    const mine = items.filter(i => i.reportKey === rep.key)
+      .sort((a, b) => (order[a.status] - order[b.status]) || (a.Date < b.Date ? 1 : a.Date > b.Date ? -1 : 0));
+    if (!mine.length) continue;
+    const card = h('div', { class: 'card' }, h('h2', {}, reportLabel(rep)));
+    for (const i of mine) {
+      const isTrip = i.kind === 'mileage';
+      card.append(h('div', { class: 'item ' + i.status, onclick: () => setView(isTrip ? 'trip' : 'add', JSON.parse(JSON.stringify(i))) },
+        h('div', { class: 'main' },
+          h('div', { class: 'desc' }, (isTrip ? '🚗 ' : '') + i.Description),
+          h('div', { class: 'meta' }, fmtDate(i.Date) + ' · ' + (isTrip ? 'Mileage' : categoryLabel(rep.type, i.Account)) + (!isTrip ? ' · ' + (i.receipts.length ? i.receipts.length + ' photo' + (i.receipts.length > 1 ? 's' : '') : 'no photo') : '')),
+          h('span', { class: 'chip ' + i.status }, { new: 'New', exported: 'Exported', confirmed: 'Done' }[i.status])),
+        h('div', { class: 'amt' }, isTrip ? `${i.Distance} ${i.MileageUnit === 'Miles' ? 'mi' : 'km'}` : `${i.Amount} ${i.Currency}`)));
+    }
+    box.append(card);
+  }
+  const orphans = items.filter(i => !findReport(i.reportKey));
+  if (orphans.length) box.append(h('div', { class: 'notice' }, orphans.length + ' item(s) belong to a report you removed in Setup. Add that report again to see and export them.'));
+  return box;
+}
+
+// ----- export / confirm -----
+async function viewSend() {
+  const items = await DB.getAll('items');
+  const batches = await DB.getAll('batches');
+  const box = h('div', {});
+
+  // waiting for confirmation
+  const pending = batches.filter(b => !b.confirmedAt && !b.supersededAt).sort((a, b) => a.createdAt < b.createdAt ? 1 : -1);
+  for (const b of pending) {
+    const rep = findReport(b.reportKey);
+    box.append(h('div', { class: 'card batch' },
+      h('h2', {}, 'Did it arrive?'),
+      h('p', {}, 'Export for ', h('b', {}, rep ? reportLabel(rep) : b.reportKey), ' on ' + fmtDateTime(b.createdAt) + ': ' + describeCounts(b.counts) + '.'),
+      h('p', {}, 'Batch code ', h('span', { class: 'code' }, b.code)),
+      h('p', { class: 'small' }, 'Import the file into your expense report. When the form shows this same batch code, tap "Arrived safely".'),
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ok', onclick: () => confirmBatch(b) }, '✓ Arrived safely'))));
+  }
+
+  // what can be exported, per report
+  const card = h('div', { class: 'card' }, h('h2', {}, 'Export to your expense report'));
+  let any = false;
+  for (const rep of S.settings.reports) {
+    const mine = items.filter(i => i.reportKey === rep.key && i.status !== 'confirmed');
+    if (!mine.length) continue;
+    any = true;
+    const counts = countItems(mine);
+    const fresh = mine.filter(i => i.status === 'new').length;
+    const meta = fresh === mine.length ? describeCounts(counts)
+      : fresh ? `${describeCounts(counts)} - ${fresh} new, ${mine.length - fresh} exported before but not yet confirmed (the form skips anything it already has)`
+      : `${describeCounts(counts)} - already exported, waiting for "Arrived safely". Export again only if the file was lost.`;
+    card.append(h('div', { class: 'item' },
+      h('div', { class: 'main' },
+        h('div', { class: 'desc' }, reportLabel(rep)),
+        h('div', { class: 'meta' }, meta)),
+      h('button', { type: 'button', class: fresh ? 'btn primary' : 'btn', onclick: () => exportReport(rep) }, fresh ? 'Export' : 'Export again')));
+  }
+  if (!any) card.append(h('p', { class: 'empty' }, 'Nothing waiting to be exported.'));
+  box.append(card);
+  box.append(h('div', { class: 'card small' },
+    h('b', {}, 'How it works: '),
+    'Export makes one file with the expenses, photos and trips for one report. Save it somewhere your computer can reach (OneDrive, email to yourself, AirDrop), or keep it on the phone. ',
+    'In the expense report, use the Import button and pick the file. Then come back here and tap "Arrived safely".'));
+  return box;
+}
+function countItems(list) {
+  const exp = list.filter(i => i.kind === 'expense');
+  return { expenses: exp.length, mileage: list.length - exp.length, receipts: exp.reduce((n, i) => n + i.receipts.length, 0) };
+}
+function describeCounts(c) {
+  const parts = [];
+  if (c.expenses) parts.push(`${c.expenses} expense${c.expenses > 1 ? 's' : ''} (${c.receipts} photo${c.receipts === 1 ? '' : 's'})`);
+  if (c.mileage) parts.push(`${c.mileage} trip${c.mileage > 1 ? 's' : ''}`);
+  return parts.join(', ') || 'nothing';
+}
+function buildExport(rep, list) {
+  const exportedAt = new Date().toISOString();
+  const code = batchCode(), id = uuid();
+  const byDate = (a, b) => (a.Date < b.Date ? -1 : a.Date > b.Date ? 1 : 0);
+  const expenses = list.filter(i => i.kind === 'expense').sort(byDate).map(i => ({
+    id: i.id, Date: i.Date, Description: i.Description, Amount: i.Amount, Currency: i.Currency,
+    Account: i.Account, Category: categoryLabel(rep.type, i.Account),
+    receipts: i.receipts.map(r => ({ type: r.type, data: r.data })),
+  }));
+  const mileage = list.filter(i => i.kind === 'mileage').sort(byDate).map(i => ({
+    id: i.id, Date: i.Date, Description: i.Description, StartOdometer: i.StartOdometer, EndOdometer: i.EndOdometer,
+    Distance: i.Distance, MileageUnit: i.MileageUnit, Taxable: !!i.Taxable,
+  }));
+  const counts = countItems(list);
+  const payload = {
+    format: FORMAT, version: FORMAT_VERSION, app: 'Receipt Capture ' + APP_VERSION,
+    exportedAt, batchId: id, batchCode: code,
+    report: { type: rep.type, fund: rep.fund || '', project: rep.project || '', label: reportLabel(rep) },
+    counts, expenses, mileage,
+  };
+  const slug = reportLabel(rep).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return {
+    batch: { id, code, reportKey: rep.key, itemIds: list.map(i => i.id), counts, createdAt: exportedAt, confirmedAt: null },
+    filename: `receipts_${slug}_${exportedAt.slice(0, 10)}_${code}.json`,
+    text: JSON.stringify(payload),
+  };
+}
+async function exportReport(rep) {
+  const items = await DB.getAll('items');
+  const list = items.filter(i => i.reportKey === rep.key && i.status !== 'confirmed');
+  if (!list.length) return;
+  const ex = buildExport(rep, list);
+  const delivered = await deliverFile(ex.filename, ex.text);
+  if (!delivered) return;
+  // remember the batch; older unconfirmed batches for this report are covered by this one
+  const batches = await DB.getAll('batches');
+  const older = batches.filter(b => b.reportKey === rep.key && !b.confirmedAt && !b.supersededAt).map(b => Object.assign(b, { supersededAt: ex.batch.createdAt }));
+  await DB.putMany('batches', [...older, ex.batch]);
+  await DB.putMany('items', list.map(i => Object.assign(i, { status: 'exported', batchId: ex.batch.id })));
+  toast('Exported. Batch code ' + ex.batch.code, 4000);
+  setView('send');
+}
+// Share sheet where possible (OneDrive, Files, AirDrop, mail...), otherwise a download.
+async function deliverFile(filename, text) {
+  const tries = [
+    new File([text], filename, { type: 'application/json' }),
+    new File([text], filename.replace(/\.json$/, '.txt'), { type: 'text/plain' }),
+  ];
+  if (navigator.share && navigator.canShare) {
+    for (const f of tries) {
+      if (!navigator.canShare({ files: [f] })) continue;
+      try {
+        await navigator.share({ files: [f], title: filename });
+        return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return false; // user closed the share sheet
+        break; // fall back to download
+      }
+    }
+  }
+  const url = URL.createObjectURL(tries[0]);
+  const a = h('a', { href: url, download: filename, style: 'display:none' });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return confirm('The file "' + filename + '" was downloaded.\n\nPress OK if it saved correctly (it will wait for "Arrived safely"), or Cancel to try again.');
+}
+async function confirmBatch(b) {
+  if (!confirm('Did your expense report show batch code ' + b.code + '?\n\nPress OK to mark these items as done.')) return;
+  const now = new Date().toISOString();
+  const items = await DB.getAll('items');
+  const ids = new Set(b.itemIds);
+  const done = items.filter(i => ids.has(i.id) && i.status !== 'confirmed').map(i => Object.assign(i, { status: 'confirmed', confirmedAt: now }));
+  await DB.putMany('items', done);
+  // earlier batches for this report are fully covered now
+  const batches = await DB.getAll('batches');
+  await DB.putMany('batches', batches.filter(x => x.id === b.id || (x.reportKey === b.reportKey && !x.confirmedAt)).map(x => Object.assign(x, { confirmedAt: now })));
+  toast(done.length + ' item' + (done.length === 1 ? '' : 's') + ' marked as done.');
+  setView('send');
+}
+
+// ----- setup -----
+async function viewSetup() {
+  const box = h('div', {});
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!S.settings.reports.length) {
+    box.append(h('div', { class: 'card' },
+      h('h2', {}, 'Welcome'),
+      h('p', {}, 'Add the expense report(s) you collect receipts for. Most people only need one, for example "US Personal" or "Canada Personal".'),
+      h('p', { class: 'small' }, 'Everything stays on this phone until you export it.')));
+  }
+  // existing reports
+  if (S.settings.reports.length) {
+    const card = h('div', { class: 'card' }, h('h2', {}, 'My reports'));
+    for (const r of S.settings.reports) {
+      card.append(h('div', { class: 'item' },
+        h('div', { class: 'main' }, h('div', { class: 'desc' }, reportLabel(r)), h('div', { class: 'meta' }, (typeCfg(r.type) || {}).label || r.type)),
+        h('button', { type: 'button', class: 'btn danger', onclick: () => removeReport(r) }, 'Remove')));
+    }
+    box.append(card);
+  }
+  // add a report
+  const type = h('select', {}, h('option', { value: '', disabled: true, selected: true }, 'Choose report type'),
+    ...Object.keys(CFG.types).map(k => h('option', { value: k }, typeCfg(k).label)));
+  const fund = h('input', { type: 'text', inputmode: 'numeric', maxlength: 6, placeholder: 'e.g. 1234', autocomplete: 'off' });
+  const funds = customFunds();
+  const fundList = funds ? h('datalist', { id: 'fundlist' }, ...funds.map(f => h('option', { value: f.value, label: f.text }))) : null;
+  if (funds) fund.setAttribute('list', 'fundlist');
+  const project = h('input', { type: 'text', placeholder: 'e.g. 1234 or the project name' });
+  const fundBox = h('label', { class: 'f', hidden: true }, h('span', {}, 'Account number - exactly as on your report'), fund);
+  const projBox = h('label', { class: 'f', hidden: true }, h('span', {}, 'Project number / name - type it exactly as on your report'), project);
+  type.addEventListener('change', () => {
+    const n = (typeCfg(type.value) || {}).needs;
+    fundBox.hidden = n !== 'fund'; projBox.hidden = n !== 'project';
+  });
+  async function add() {
+    if (!type.value) { alert('Choose a report type.'); return; }
+    const n = typeCfg(type.value).needs;
+    const r = { type: type.value, fund: n === 'fund' ? fund.value.trim() : '', project: n === 'project' ? project.value.trim() : '' };
+    if (n === 'fund' && !/^\d{3,6}$/.test(r.fund)) { alert('Type the account number (digits only), e.g. 1234.'); return; }
+    if (n === 'fund' && funds && !funds.some(f => f.value === r.fund) && !confirm(r.fund + ' is not in your organisation\'s account list. Use it anyway?')) return;
+    if (n === 'project' && !r.project) { alert('Type the project number or name.'); return; }
+    r.key = reportKey(r);
+    if (findReport(r.key)) { alert('You already have that report.'); return; }
+    S.settings.reports.push(r);
+    S.settings.current = r.key;
+    await saveSettings();
+    askPersistentStorage();
+    toast('Added ' + reportLabel(r) + '.');
+    setView(S.settings.reports.length === 1 ? 'add' : 'setup');
+  }
+  box.append(h('div', { class: 'card' },
+    h('h2', {}, S.settings.reports.length ? 'Add another report' : 'Add your report'),
+    h('label', { class: 'f' }, h('span', {}, 'Report type'), type), fundBox, fundList, projBox,
+    h('button', { type: 'button', class: 'btn primary block', onclick: add }, 'Add')));
+
+  // optional organisation category file
+  const catIn = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true });
+  catIn.addEventListener('change', async () => { const f = catIn.files[0]; catIn.value = ''; if (f) await loadCategoryFile(f); });
+  const pickBtn = h('button', { type: 'button', class: 'btn', onclick: () => catIn.click() }, S.custom ? 'Load a newer file' : 'Load category file');
+  box.append(h('div', { class: 'card' },
+    h('h2', {}, 'Category names'),
+    S.custom
+      ? h('p', {}, 'Using ', h('b', {}, S.custom.name), ' (updated ' + fmtDate(S.custom.updated) + ').')
+      : h('p', {}, 'The app uses general category names. If your organisation has given you its own category file, you can load it here to see its full category names and account list. Only do this if it is safe for you to have that information on your phone.'),
+    !S.custom && isIOS ? h('p', { class: 'small' }, 'On iPhone, load it from inside the home-screen app, not in Safari.') : null,
+    catIn,
+    h('div', { class: 'btns' }, pickBtn,
+      S.custom ? h('button', { type: 'button', class: 'btn danger', onclick: clearCategoryFile }, 'Use general names') : null)));
+
+  // phone storage
+  const keep = h('select', {}, ...[7, 14, 30, 60, 90].map(d => h('option', { value: d, selected: d === S.settings.keepDays }, d + ' days')));
+  keep.addEventListener('change', async () => { S.settings.keepDays = Number(keep.value); await saveSettings(); toast('Saved.'); });
+  const storeInfo = h('p', { class: 'small' }, 'Checking storage…');
+  (async () => {
+    try {
+      const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : false;
+      const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+      storeInfo.textContent = (est ? `Using about ${(est.usage / 1048576).toFixed(1)} MB. ` : '') +
+        (persisted ? 'Storage is protected from automatic clean-up.' : 'Storage is not yet protected from automatic clean-up - add this app to your home screen.');
+    } catch (e) { storeInfo.textContent = ''; }
+  })();
+  box.append(h('div', { class: 'card' },
+    h('h2', {}, 'On this phone'),
+    !standalone ? h('div', { class: 'notice' }, isIOS
+      ? 'Important on iPhone: tap the Share button in Safari, then "Add to Home Screen", and use the app from there. Otherwise Safari may delete unexported receipts after a few days of not using it.'
+      : 'Tip: use your browser menu to "Install app" or "Add to Home screen", so your receipts are kept safely.') : null,
+    h('label', { class: 'f' }, h('span', {}, 'Remove items from the phone this long after "Arrived safely"'), keep),
+    storeInfo,
+    h('p', { class: 'small' }, 'Receipt Capture ' + APP_VERSION + ' · categories ' + (S.custom ? S.custom.name + ' ' + S.custom.updated : CFG.version))));
+  return box;
+}
+async function removeReport(r) {
+  const items = (await DB.getAll('items')).filter(i => i.reportKey === r.key && i.status !== 'confirmed');
+  if (items.length && !confirm(`${reportLabel(r)} still has ${items.length} item(s) that have not arrived on a report. They stay on the phone but are hidden until you add this report again.\n\nRemove it anyway?`)) return;
+  if (!items.length && !confirm('Remove ' + reportLabel(r) + '?')) return;
+  S.settings.reports = S.settings.reports.filter(x => x.key !== r.key);
+  if (S.settings.current === r.key) S.settings.current = (S.settings.reports[0] || {}).key || null;
+  await saveSettings();
+  render();
+}
+
+// ---------- organisation category file ----------
+const CAT_FORMAT = 'expense-capture-categories', CAT_VERSION = 1;
+// returns a cleaned copy (only the fields the app uses) or throws an Error with a user-facing message
+function cleanCategoryFile(d) {
+  const bad = what => new Error('This category file is damaged (' + what + '). Please download it again.');
+  if (!d || d.format !== CAT_FORMAT) throw new Error('This is not a category file.');
+  if (!(d.version <= CAT_VERSION)) throw new Error('This category file needs a newer version of the app. Open the app while online to update it, then try again.');
+  if (!d.types || typeof d.types !== 'object') throw bad('no report types');
+  const out = { format: CAT_FORMAT, version: d.version, name: String(d.name || 'Organisation categories').slice(0, 80), updated: String(d.updated || '').slice(0, 10), types: {} };
+  for (const [key, t] of Object.entries(d.types)) {
+    if (!CFG.types[key]) continue; // a report type this app doesn't know
+    if (!t || typeof t.categories !== 'object') throw bad('report type ' + key);
+    const cats = {};
+    for (const [code, c] of Object.entries(t.categories)) {
+      if (!/^\d{3,6}$/.test(code) || !c || typeof c.label !== 'string') throw bad('category ' + code);
+      cats[code] = { label: c.label.slice(0, 120), tax: !!c.tax, seq: Number(c.seq) || 0, help: String(c.help || '').slice(0, 5000) };
+      if (c.noCapture) cats[code].noCapture = true;
+    }
+    out.types[key] = { label: String(t.label || CFG.types[key].label).slice(0, 80), categories: cats };
+  }
+  if (!Object.keys(out.types).length) throw new Error('This category file does not match any report types this app knows.');
+  if (d.intlFunds !== undefined) {
+    if (!Array.isArray(d.intlFunds)) throw bad('account list');
+    out.intlFunds = d.intlFunds.filter(f => f && /^\d{3,6}$/.test(String(f.value)))
+      .map(f => Object.assign({ value: String(f.value), text: String(f.text || f.value).slice(0, 80) }, f.retired ? { retired: true } : {}));
+  }
+  return out;
+}
+async function loadCategoryFile(file) {
+  if (file.size > 2 * 1024 * 1024) { alert('That file is too large to be a category file.'); return; }
+  let data;
+  try {
+    data = cleanCategoryFile(JSON.parse((await file.text()).replace(/^\uFEFF/, '')));
+  } catch (e) {
+    alert(e instanceof SyntaxError ? 'That file could not be read. Make sure you picked the category file (.json).' : e.message);
+    return;
+  }
+  const n = Object.keys(data.types).length;
+  if (!confirm(`Load "${data.name}"${data.updated ? ' (updated ' + data.updated + ')' : ''}?\n\nIt has names for ${n} report type${n === 1 ? '' : 's'}` + (data.intlFunds ? ` and ${data.intlFunds.filter(f => !f.retired).length} accounts` : '') + '. It replaces the general names on this phone. Your saved receipts are not changed.')) return;
+  await DB.put('kv', data, 'customCategories');
+  S.custom = data;
+  toast('Category names loaded.');
+  render();
+}
+async function clearCategoryFile() {
+  if (!confirm('Remove the organisation category file from this phone and go back to the general names?\n\nYour saved receipts are not changed.')) return;
+  await DB.del('kv', 'customCategories');
+  S.custom = null;
+  toast('Using general names.');
+  render();
+}
+
+// ---------- housekeeping ----------
+async function cleanUp() {
+  const cutoff = Date.now() - S.settings.keepDays * 86400000;
+  const items = await DB.getAll('items');
+  const old = items.filter(i => i.status === 'confirmed' && i.confirmedAt && Date.parse(i.confirmedAt) < cutoff).map(i => i.id);
+  if (old.length) await DB.delMany('items', old);
+  const batches = await DB.getAll('batches');
+  const oldB = batches.filter(b => (b.confirmedAt || b.supersededAt) && Date.parse(b.confirmedAt || b.supersededAt) < cutoff).map(b => b.id);
+  if (oldB.length) await DB.delMany('batches', oldB);
+}
+
+// ---------- start ----------
+document.getElementById('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-view]');
+  if (b) setView(b.dataset.view);
+});
+document.getElementById('forSelect').addEventListener('change', async e => {
+  S.settings.current = e.target.value;
+  await saveSettings();
+  if (S.view === 'add' || S.view === 'trip') { S.editing = null; render(); }
+});
+(async () => {
+  if (!CFG) { document.body.textContent = 'er-config.js is missing next to this page.'; return; }
+  if (!window.indexedDB) { document.body.textContent = 'This browser cannot store data. Please open the app in Safari or Chrome.'; return; }
+  await loadSettings();
+  await cleanUp();
+  setView(S.settings.reports.length ? 'add' : 'setup');
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>

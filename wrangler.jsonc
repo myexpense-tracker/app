@@ -1,0 +1,8 @@
+// Cloudflare settings: the site is just the files in this folder, no server code.
+{
+  "name": "track-expenses",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./"
+  }
+}

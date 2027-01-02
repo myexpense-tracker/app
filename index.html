@@ -146,7 +146,13 @@
 <script>
 'use strict';
 const CFG = window.ER_CONFIG;
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.1';
+// the test copy (dev.… address, or a repository/folder name ending in -dev) shows an orange DEV label
+const IS_DEV = /^dev\./i.test(location.hostname) || /-dev(\/|$)/i.test(location.pathname);
+if (IS_DEV) {
+  document.title = 'DEV expense-tracker';
+  document.querySelector('header h1').insertAdjacentHTML('beforeend', ' <span style="background:#f28c00;color:#fff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:4px;vertical-align:middle;letter-spacing:.05em">DEV</span>');
+}
 const FORMAT = 'expense-capture', FORMAT_VERSION = 1;
 const COMMON_CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'CHF', 'JOD', 'TRY', 'ALL', 'KZT', 'INR', 'IDR', 'PHP', 'JPY', 'CNY', 'HKD', 'MAD', 'TND', 'AED', 'SAR', 'EGP'];
 
@@ -500,21 +506,28 @@ async function viewExpense() {
   async function save() {
     const a = normalizeAmount(amount.value);
     const cur = getCur();
+    // photo only, no amount: save it now, the details are read from the receipt on import (or added here later)
+    const photoOnly = !a && item.receipts.length > 0;
     const problems = [];
     if (!date.value) problems.push('the date');
-    if (!a) problems.push('the amount');
+    if (!photoOnly) {
+      if (!a) problems.push('the amount (or a receipt photo, to fill in the details later)');
+      if (!cat.value) problems.push('a category');
+      if (!desc.value.trim()) problems.push('a description');
+    }
     if (!/^[A-Z]{3}$/.test(cur)) problems.push('a 3-letter currency code (e.g. EUR)');
-    if (!cat.value) problems.push('a category');
-    if (!desc.value.trim()) problems.push('a description');
     if (problems.length) { alert('Please add ' + problems.join(', ') + '.'); return; }
+    if (photoOnly && !item.needsDetails && !confirm('Save with just the photo?\n\nWhen you import it into your expense report, the amount, date, currency and shop are read from the receipt. You can also come back and fill them in here.')) return;
     if (item.status === 'exported' && !confirm('This expense was already exported. If it is already on your report, change it there instead - the form will skip it as a duplicate.\n\nSave the change here anyway?')) return;
-    Object.assign(item, { Date: date.value, Amount: a, Currency: cur, Account: cat.value, Description: desc.value.trim() });
+    Object.assign(item, { Date: date.value, Amount: a, Currency: cur, Account: cat.value, Description: desc.value.trim(), needsDetails: photoOnly });
     await saveItem(item);
-    S.settings.lastCurrency[item.reportKey] = cur;
-    S.settings.recentCurrencies = [cur, ...(S.settings.recentCurrencies || []).filter(c => c !== cur)].slice(0, 6);
-    S.settings.lastCategory[item.reportKey] = cat.value;
+    if (!photoOnly) {
+      S.settings.lastCurrency[item.reportKey] = cur;
+      S.settings.recentCurrencies = [cur, ...(S.settings.recentCurrencies || []).filter(c => c !== cur)].slice(0, 6);
+    }
+    if (cat.value) S.settings.lastCategory[item.reportKey] = cat.value;
     await saveSettings();
-    toast(isEdit ? 'Saved.' : 'Expense saved. Ready for the next one.');
+    toast(photoOnly ? 'Photo saved. The details will be read from the receipt when you import it.' : (isEdit ? 'Saved.' : 'Expense saved. Ready for the next one.'), photoOnly ? 3500 : undefined);
     setView(isEdit ? 'list' : 'add');
   }
 
@@ -523,6 +536,7 @@ async function viewExpense() {
       h('h2', {}, isEdit ? 'Edit expense' : 'New expense'),
       isEdit && S.settings.reports.length > 1 ? h('p', { class: 'small' }, 'For: ' + reportLabel(itemRep)) : null,
       h('label', { class: 'f' }, h('span', {}, 'Receipt photo(s)'), photos, fileIn),
+      !isEdit ? h('p', { class: 'hint' }, 'In a hurry? Take the photo and tap Save. The amount, date and shop can be read from the receipt when you import it.') : null,
       hint,
       h('div', { class: 'row' },
         h('label', { class: 'f' }, h('span', {}, 'Amount'), amount),
@@ -648,10 +662,11 @@ async function viewList() {
       const isTrip = i.kind === 'mileage';
       card.append(h('div', { class: 'item ' + i.status, onclick: () => setView(isTrip ? 'trip' : 'add', JSON.parse(JSON.stringify(i))) },
         h('div', { class: 'main' },
-          h('div', { class: 'desc' }, (isTrip ? '🚗 ' : '') + i.Description),
-          h('div', { class: 'meta' }, fmtDate(i.Date) + ' · ' + (isTrip ? 'Mileage' : categoryLabel(rep.type, i.Account)) + (!isTrip ? ' · ' + (i.receipts.length ? i.receipts.length + ' photo' + (i.receipts.length > 1 ? 's' : '') : 'no photo') : '')),
-          h('span', { class: 'chip ' + i.status }, { new: 'New', exported: 'Exported', confirmed: 'Done' }[i.status])),
-        h('div', { class: 'amt' }, isTrip ? `${i.Distance} ${i.MileageUnit === 'Miles' ? 'mi' : 'km'}` : `${i.Amount} ${i.Currency}`)));
+          h('div', { class: 'desc' }, (isTrip ? '🚗 ' : '') + (i.Description || (i.needsDetails ? 'Receipt photo' : ''))),
+          h('div', { class: 'meta' }, fmtDate(i.Date) + ' · ' + (isTrip ? 'Mileage' : (i.Account ? categoryLabel(rep.type, i.Account) : 'No category yet')) + (!isTrip ? ' · ' + (i.receipts.length ? i.receipts.length + ' photo' + (i.receipts.length > 1 ? 's' : '') : 'no photo') : '')),
+          h('span', { class: 'chip ' + i.status }, { new: 'New', exported: 'Exported', confirmed: 'Done' }[i.status]),
+          i.needsDetails ? h('span', { class: 'chip exported', style: 'margin-left:6px' }, 'Details from receipt') : null),
+        h('div', { class: 'amt' }, isTrip ? `${i.Distance} ${i.MileageUnit === 'Miles' ? 'mi' : 'km'}` : (i.needsDetails ? '—' : `${i.Amount} ${i.Currency}`))));
     }
     box.append(card);
   }
@@ -722,7 +737,8 @@ function buildExport(rep, list) {
   const byDate = (a, b) => (a.Date < b.Date ? -1 : a.Date > b.Date ? 1 : 0);
   const expenses = list.filter(i => i.kind === 'expense').sort(byDate).map(i => ({
     id: i.id, Date: i.Date, Description: i.Description, Amount: i.Amount, Currency: i.Currency,
-    Account: i.Account, Category: categoryLabel(rep.type, i.Account),
+    Account: i.Account, Category: i.Account ? categoryLabel(rep.type, i.Account) : '',
+    needsDetails: !!i.needsDetails, // photo only: the form reads amount, date, currency and shop from the receipt
     receipts: i.receipts.map(r => ({ type: r.type, data: r.data })),
   }));
   const mileage = list.filter(i => i.kind === 'mileage').sort(byDate).map(i => ({
@@ -731,7 +747,7 @@ function buildExport(rep, list) {
   }));
   const counts = countItems(list);
   const payload = {
-    format: FORMAT, version: FORMAT_VERSION, app: 'expense-tracker ' + APP_VERSION,
+    format: FORMAT, version: FORMAT_VERSION, app: 'expense-tracker ' + APP_VERSION + (IS_DEV ? ' dev' : ''),
     exportedAt, batchId: id, batchCode: code,
     report: { type: rep.type, fund: rep.fund || '', project: rep.project || '', label: reportLabel(rep) },
     counts, expenses, mileage,
@@ -981,7 +997,7 @@ async function makeBackup() {
   const now = new Date().toISOString();
   const s = S.settings;
   const payload = {
-    format: BACKUP_FORMAT, version: BACKUP_VERSION, app: 'expense-tracker ' + APP_VERSION, createdAt: now,
+    format: BACKUP_FORMAT, version: BACKUP_VERSION, app: 'expense-tracker ' + APP_VERSION + (IS_DEV ? ' dev' : ''), createdAt: now,
     settings: { reports: s.reports, current: s.current, mileageUnit: s.mileageUnit, keepDays: s.keepDays, lastCurrency: s.lastCurrency, lastCategory: s.lastCategory },
     items, batches,
   };
